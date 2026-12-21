@@ -1,64 +1,17 @@
-const menuBtn = document.getElementById("menuBtn");
-const nav = document.getElementById("navLinks");
-const year = document.getElementById("year");
+const supabaseUrl = 'https://pvevmfkippkbdmvazymn.supabase.co'
+const supabaseKey = 'sb_publishable_AVT-YQHT1hFD61301' 
+const supabase = window.supabase.createClient(supabaseUrl, supabaseKey)
+const previewMode = false 
 
-if (menuBtn && nav) {
-  menuBtn.addEventListener("click", () => {
-    const opened = nav.classList.toggle("open");
-    menuBtn.setAttribute("aria-expanded", String(opened));
-  });
-
-  nav.querySelectorAll("a").forEach((link) => {
-    link.addEventListener("click", () => {
-      nav.classList.remove("open");
-      menuBtn.setAttribute("aria-expanded", "false");
-    });
-  });
-}
-
-if (year) {
-  year.textContent = new Date().getFullYear();
-}
-
-const membershipModal = document.getElementById("membershipModal");
-const membershipClose = document.querySelector(".membership-close");
-const membershipOpenButtons = document.querySelectorAll(".membership-open");
-
-membershipForm?.addEventListener("submit", (event) => {
-  if (membershipForm.dataset.firebaseReady === "true") return;
-  event.preventDefault();
-  if (membershipStatus) {
-    membershipStatus.textContent =
-      "تعذر الاتصال بخدمة العضوية. لم يتم إرسال البيانات أو المستندات؛ يرجى المحاولة لاحقًا.";
-    membershipStatus.classList.add("visible", "error");
-  }
-});
-
-function openMembershipModal() {
-  if (!membershipModal) return;
-  membershipModal.classList.add("open");
-  membershipModal.setAttribute("aria-hidden", "false");
-  document.body.classList.add("modal-open");
-  membershipModal.querySelector("input")?.focus();
-}
-
-function closeMembershipModal() {
-  if (!membershipModal) return;
-  membershipModal.classList.remove("open");
-  membershipModal.setAttribute("aria-hidden", "true");
-  document.body.classList.remove("modal-open");
-}
-
-membershipOpenButtons.forEach((button) => {
-  button.addEventListener("click", openMembershipModal);
-});
-
-membershipClose?.addEventListener("click", closeMembershipModal);
-
-membershipModal?.addEventListener("click", (event) => {
-  if (event.target === membershipModal) closeMembershipModal();
-});
-
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeMembershipModal();
-});
+document.getElementById('submitBtn').addEventListener('click', async () => {
+  if(previewMode){ alert('معاينة فقط. لم يُرسل الطلب'); return }
+  const name = document.getElementById('name').value
+  const phone = document.getElementById('phone').value
+  const file = document.getElementById('file').files[0]
+  if(!name || !phone || !file){ alert('املأ كل البيانات وارفع صورة'); return }
+  const fileName = Date.now() + '-' + file.name
+  const { error: uploadError } = await supabase.storage.from('members_files').upload(fileName, file)
+  if(uploadError){ alert('خطأ في رفع الصورة: ' + uploadError.message); return }
+  const { error: dbError } = await supabase.from('members').insert([{ name, phone, file_url: fileName }])
+  if(dbError){ alert('خطأ في الحفظ: ' + dbError.message) } else { alert('تم التسجيل بنجاح') }
+})
