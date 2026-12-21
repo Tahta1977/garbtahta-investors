@@ -33,6 +33,7 @@ import {
   initializeAppCheck,
   ReCaptchaV3Provider
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCit0gRmd0YpsRzyH-0_2308B6mn1uK56Y",
@@ -45,11 +46,21 @@ const firebaseConfig = {
 };
 const ADMIN_EMAIL = "yaser.abdelkhalek1977@gmail.com";
 const APP_CHECK_SITE_KEY = "6LcSiU0uAAAAAETyhIbswO9WPAtcLEp7JkRyqNbe";
+const SUPABASE_URL = "https://pxevmfkippxbdmvazymn.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_AVT-YOHTihfJD6l3Ojb5Tw_zVGjBSq3";
+const SUPABASE_IMAGE_BUCKET = "portal-images";
+const PRIVATE_MEMBER_DOCUMENTS_ENABLED = false;
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const storage = getStorage(app);
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  accessToken: async () => {
+    const user = auth.currentUser;
+    return isAdmin(user) ? user.getIdToken() : null;
+  }
+});
 const membershipForm = document.getElementById("membershipForm");
 const membershipStatus = document.getElementById("membershipStatus");
 const adminLoginForm = document.getElementById("adminLoginForm");
@@ -58,6 +69,7 @@ const adminDashboard = document.getElementById("adminDashboard");
 const contentStatus = document.getElementById("contentStatus");
 const newsStatus = document.getElementById("newsStatus");
 const boardStatus = document.getElementById("boardStatus");
+const siteImagesStatus = document.getElementById("siteImagesStatus");
 
 let appCheckReady = false;
 try {
@@ -72,6 +84,81 @@ try {
 let unsubscribeAdminApplications;
 let unsubscribeAdminNews;
 let unsubscribeAdminBoard;
+
+function imageExtension(file) {
+  const extensions = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp"
+  };
+  if (!extensions[file.type]) {
+    throw new Error("اختر صورة بصيغة JPG أو PNG أو WebP.");
+  }
+  if (file.size === 0 || file.size > MAX_FILE_SIZE) {
+    throw new Error("حجم الصورة يجب ألا يتجاوز 8 ميجابايت.");
+  }
+  return extensions[file.type];
+}
+
+async function ensureSupabaseAdminSession() {
+  const user = auth.currentUser;
+  if (!isAdmin(user)) throw new Error("يلزم تسجيل الدخول بحساب الأدمن الموثّق.");
+  await user.getIdToken(true);
+}
+
+async function uploadPortalImage(path, file) {
+  const extension = imageExtension(file);
+  const imagePath = `${path}.${extension}`;
+  const { error } = await supabase.storage
+    .from(SUPABASE_IMAGE_BUCKET)
+    .upload(imagePath, file, {
+      upsert: true,
+      cacheControl: "3600",
+      contentType: file.type
+    });
+  if (error) throw error;
+  const { data } = supabase.storage.from(SUPABASE_IMAGE_BUCKET).getPublicUrl(imagePath);
+  return { imagePath, imageUrl: data.publicUrl };
+}
+
+function renderSiteImages(data) {
+  const hero = document.querySelector(".hero-art");
+  if (hero && data.heroImageUrl) {
+    let image = hero.querySelector(".hero-photo");
+    if (!image) {
+      image = document.createElement("img");
+      image.className = "hero-photo";
+      image.alt = "صورة واجهة جمعية غرب طهطا";
+      hero.prepend(image);
+    }
+    image.src = data.heroImageUrl;
+  }
+  const mark = document.querySelector(".mark");
+  if (mark && data.logoImageUrl) {
+    mark.replaceChildren();
+    const image = document.createElement("img");
+    image.src = data.logoImageUrl;
+    image.alt = "شعار جمعية غرب طهطا";
+    mark.append(image);
+    mark.classList.add("has-logo");
+  }
+  const previews = document.getElementById("siteImagesPreview");
+  if (previews) {
+    previews.replaceChildren();
+    for (const [label, url] of [
+      ["صورة الواجهة الحالية", data.heroImageUrl],
+      ["شعار الجمعية الحالي", data.logoImageUrl]
+    ]) {
+      if (!url) continue;
+      const figure = document.createElement("figure");
+      const image = document.createElement("img");
+      image.src = url;
+      image.alt = label;
+      figure.append(image, safeText("figcaption", label));
+      previews.append(figure);
+    }
+  }
+}
 
 function getCurrentPageContent() {
   return Object.fromEntries(contentTargets.map(([key, , selector]) => {
@@ -196,8 +283,48 @@ function renderContent(data) {
 
 async function loadSiteContent() {
   const contentDoc = await getDoc(doc(db, "siteContent", "main"));
-  if (contentDoc.exists()) renderContent(contentDoc.data());
+  if (contentDoc.exists()) {
+    renderContent(contentDoc.data());
+    renderSiteImages(contentDoc.data());
+  }
 }
+
+document.getElementById("siteImagesForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearStatus(siteImagesStatus);
+  const form = event.currentTarget;
+  const formData = new FormData(form);
+  const updates = {};
+  const submitButton = form.querySelector('[type="submit"]');
+  submitButton.disabled = true;
+  try {
+    await ensureSupabaseAdminSession();
+    for (const [field, slot] of [["heroImage", "hero"], ["logoImage", "logo"]]) {
+      const file = formData.get(field);
+      if (!(file instanceof File) || !file.size) continue;
+      const uploaded = await uploadPortalImage(`site/${slot}`, file);
+      updates[`${slot}ImageUrl`] = uploaded.imageUrl;
+      updates[`${slot}ImagePath`] = uploaded.imagePath;
+    }
+    if (!Object.keys(updates).length) {
+      throw new Error("اختر صورة الواجهة أو الشعار أولًا.");
+    }
+    const currentContent = await getDoc(doc(db, "siteContent", "main"));
+    const mergedContent = { ...(currentContent.data() || {}), ...updates };
+    await setDoc(doc(db, "siteContent", "main"), {
+      ...updates,
+      updatedAt: serverTimestamp(),
+      updatedBy: auth.currentUser.email
+    }, { merge: true });
+    renderSiteImages(mergedContent);
+    form.reset();
+    showStatus(siteImagesStatus, "تم تحديث الصور.");
+  } catch (error) {
+    showStatus(siteImagesStatus, `تعذر تحديث الصور: ${error.message}`, true);
+  } finally {
+    submitButton.disabled = false;
+  }
+});
 
 document.getElementById("siteContentForm")?.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -243,12 +370,8 @@ function renderNews(snapshot, adminView = false) {
         link.type = "button";
         link.className = "text-button";
         link.textContent = "عرض الصورة";
-        link.addEventListener("click", async () => {
-          try {
-            window.open(await getDownloadURL(ref(storage, item.imagePath)), "_blank", "noopener");
-          } catch (error) {
-            showStatus(newsStatus, `تعذر فتح الصورة: ${error.message}`, true);
-          }
+        link.addEventListener("click", () => {
+          if (item.imageUrl) window.open(item.imageUrl, "_blank", "noopener");
         });
         row.append(link);
       }
@@ -493,12 +616,10 @@ document.getElementById("newsForm")?.addEventListener("submit", async (event) =>
     let imagePath = "";
     let imageUrl = "";
     if (image instanceof File && image.size) {
-      if (image.size > MAX_FILE_SIZE || !["image/jpeg", "image/png", "image/webp"].includes(image.type)) {
-        throw new Error("الصورة يجب أن تكون JPG أو PNG أو WebP وألا يتجاوز حجمها 8 ميجابايت.");
-      }
-      imagePath = `news/${newsRef.id}/cover`;
-      await uploadBytes(ref(storage, imagePath), image);
-      imageUrl = await getDownloadURL(ref(storage, imagePath));
+      await ensureSupabaseAdminSession();
+      const uploaded = await uploadPortalImage(`news/${newsRef.id}/cover`, image);
+      imagePath = uploaded.imagePath;
+      imageUrl = uploaded.imageUrl;
     }
     const newsData = {
       title: String(formData.get("title")).trim(),
@@ -542,14 +663,10 @@ document.getElementById("boardForm")?.addEventListener("submit", async (event) =
       updatedBy: auth.currentUser.email
     };
     if (photo instanceof File && photo.size) {
-      if (photo.size > MAX_FILE_SIZE ||
-          !["image/jpeg", "image/png", "image/webp"].includes(photo.type)) {
-        throw new Error("الصورة يجب أن تكون JPG أو PNG أو WebP وألا يتجاوز حجمها 8 ميجابايت.");
-      }
-      const photoPath = `boardMembers/${memberRef.id}/portrait`;
-      await uploadBytes(ref(storage, photoPath), photo, { contentType: photo.type });
-      memberData.photoPath = photoPath;
-      memberData.photoUrl = await getDownloadURL(ref(storage, photoPath));
+      await ensureSupabaseAdminSession();
+      const uploaded = await uploadPortalImage(`boardMembers/${memberRef.id}/portrait`, photo);
+      memberData.photoPath = uploaded.imagePath;
+      memberData.photoUrl = uploaded.imageUrl;
     }
     if (!memberId) {
       memberData.createdAt = serverTimestamp();
@@ -566,6 +683,14 @@ document.getElementById("boardForm")?.addEventListener("submit", async (event) =
 membershipForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
   clearStatus(membershipStatus);
+  if (!PRIVATE_MEMBER_DOCUMENTS_ENABLED) {
+    showStatus(
+      membershipStatus,
+      "رفع مستندات العضوية الشخصية متوقف مؤقتًا لحماية خصوصيتك، إلى أن يُجهّز مخزن خاص آمن.",
+      true
+    );
+    return;
+  }
   if (!appCheckReady) {
     showStatus(membershipStatus, "يلزم أولًا إعداد مفتاح حماية App Check في Firebase قبل استقبال الطلبات والملفات.", true);
     return;
@@ -719,12 +844,18 @@ onAuthStateChanged(auth, async (user) => {
     return;
   }
   if (memberDashboard) memberDashboard.hidden = true;
+  try {
+    await ensureSupabaseAdminSession();
+  } catch (error) {
+    showStatus(newsStatus, `تعذر تفعيل صلاحية رفع الصور: ${error.message}`, true);
+  }
   makeEditor();
   try {
     const contentDoc = await getDoc(doc(db, "siteContent", "main"));
     if (contentDoc.exists()) {
       const content = contentDoc.data();
       renderContent(content);
+      renderSiteImages(content);
       for (const [key] of contentTargets) {
         const field = document.querySelector(`#contentEditor [name="${key}"]`);
         if (field && typeof content[key] === "string") field.value = content[key];

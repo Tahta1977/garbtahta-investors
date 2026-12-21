@@ -206,8 +206,8 @@
     </label>
    </div>
    <label class="consent"><input type="checkbox" required><span>أوافق على استخدام بياناتي للتواصل بشأن طلب العضوية. <b>*</b></span></label>
-   <p class="prototype-note">سيُرسل الطلب والمستندات إلى الجمعية بسرية، وتكون ملفات العضوية متاحة للأدمن المخوّل فقط.</p>
-   <button class="btn primary submit-btn" type="submit">إرسال طلب العضوية</button>
+   <p class="prototype-note">استقبال مستندات العضوية موقوف مؤقتًا حتى تجهيز مخزن خاص آمن. لا ترسل بيانات أو صورًا حساسة الآن.</p>
+   <button class="btn primary submit-btn" type="submit" disabled>التقديم الإلكتروني متوقف مؤقتًا</button>
    <p class="form-status" id="membershipStatus" role="status" aria-live="polite"></p>
   </form>
  </div>
@@ -240,6 +240,12 @@
     <div class="admin-panel-head"><div><h3>تعديل محتوى البوابة</h3><p>عدّل النصوص الرئيسية ثم احفظ التغييرات.</p></div></div>
     <form id="siteContentForm"><div class="content-editor-grid" id="contentEditor"></div><button class="btn primary" type="submit">حفظ محتوى الموقع</button><p class="form-status" id="contentStatus" role="status" aria-live="polite"></p></form>
    </div>
+  <div class="admin-panel content-admin-panel">
+   <div class="admin-panel-head"><div><h3>صور الواجهة والشعار</h3><p>يمكن تغيير الصورة الرئيسية وشعار الجمعية من هنا.</p></div></div>
+   <form id="siteImagesForm" class="news-admin-form"><label>صورة الواجهة الرئيسية<input name="heroImage" type="file" accept="image/jpeg,image/png,image/webp"></label><label>شعار الجمعية<input name="logoImage" type="file" accept="image/jpeg,image/png,image/webp"></label><button class="btn primary" type="submit">حفظ الصور</button><p class="form-status" id="siteImagesStatus" role="status" aria-live="polite"></p></form>
+   <div id="siteImagesPreview" class="site-images-preview"></div>
+   <p class="admin-storage-note">تُخزن صور الواجهة والأخبار ومجلس الإدارة في مساحة صور عامة؛ لا ترفع هنا مستندات الهوية أو ملفات العضوية الخاصة.</p>
+  </div>
    <div class="admin-panel content-admin-panel">
     <div class="admin-panel-head"><div><h3>إدارة الأخبار</h3><p>أضف خبرًا ليظهر في قسم الأخبار وشريط الأخبار.</p></div></div>
     <form id="newsForm" class="news-admin-form"><input type="hidden" name="newsId"><label>عنوان الخبر أو الإعلان<input name="title" required maxlength="120"></label><label>ملخص الخبر<textarea name="summary" rows="2" required maxlength="500"></textarea></label><label>التصنيف<input name="category" required maxlength="40"></label><label>صورة الخبر أو الإعلان<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label><button class="btn primary" type="submit">نشر الخبر</button><button class="text-button" type="reset">إلغاء التعديل</button><p class="form-status" id="newsStatus" role="status" aria-live="polite"></p></form>

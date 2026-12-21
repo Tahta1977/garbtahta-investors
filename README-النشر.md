@@ -1,28 +1,29 @@
 # بوابة جمعية مستثمري غرب طهطا للتنمية المستدامة
 
-البوابة تستخدم GitHub Pages للواجهة وFirebase Authentication وFirestore وFirebase Storage للحسابات والمحتوى وطلبات العضوية.
+البوابة تستخدم GitHub Pages للواجهة، وFirebase Authentication وFirestore للحسابات والمحتوى، وSupabase Storage للصور العامة. لا تُستخدم Firebase Storage للصور لتفادي طلب وسيلة دفع.
 
 ## إعداد Firebase المطلوب قبل التشغيل
 1. في Firebase Console فعّل **Authentication → Email/Password** و**Authentication → Email link**.
 2. أنشئ مستخدم الأدمن `yaser.abdelkhalek1977@gmail.com`، وأكّد البريد الإلكتروني، واستخدم كلمة مرور قوية.
-3. أنشئ قاعدة Firestore الافتراضية، وفعّل Firebase Storage.
-4. سجّل تطبيق الويب في **App Check** بمزوّد reCAPTCHA v3، واستخدم Site key الذي زوّده مالك المشروع. أضف `tahta1977.github.io` إلى النطاقات المسموح بها، ثم فعّل enforcement لـ Firestore وStorage.
-5. أضف `tahta1977.github.io` إلى النطاقات المعتمدة في Firebase Authentication.
-6. انشر قواعد `firestore.rules` و`storage.rules` والفهارس إلى مشروع `garbtahta` باستخدام Firebase CLI بعد تسجيل الدخول:
+3. أنشئ قاعدة Firestore الافتراضية.
+4. أضف مشروع Firebase كموفّر طرف ثالث في Supabase: **Authentication → Third-party Auth → Firebase**، باستخدام Project ID `garbtahta`.
+5. في Supabase SQL Editor شغّل كامل محتوى `supabase-setup.sql` لإنشاء حاوية الصور العامة وسياسات تتحقق من رمز Firebase الموثق وبريد الأدمن. تتضمن القواعد سياسات تقييدية تمنع أي سياسة رفع عامة قديمة من تجاوز الحماية.
+6. أضف `tahta1977.github.io` إلى النطاقات المعتمدة في Firebase Authentication.
+7. انشر قواعد Firestore والفهارس (قواعد Firebase Storage تُبقي مستندات العضوية مغلقة) إلى مشروع `garbtahta` بعد تسجيل الدخول إلى Firebase CLI:
 
    ```sh
    firebase deploy --only firestore:rules,firestore:indexes,storage
    ```
 
-فعّل enforcement لـ App Check على Firestore وStorage من Firebase Console قبل استقبال طلبات حقيقية؛ الواجهة تمنع الإرسال إلى أن يتم وضع Site key الصحيح. لا تسمح بقواعد كتابة عامة للطلبات أو الملفات.
+لا تفتح رفع الصور للزوار. مفتاح Supabase publishable الموجود في الواجهة ليس سرًا، لكن سياسات الحاوية تتحقق من رمز Firebase وتقيّد الرفع ببريد الأدمن المؤكد. يجب إعداد تكامل Firebase في Supabase قبل استخدام رفع الصور.
 
 ## الوظائف
-- طلب عضوية عام مع مستندات وصور، بعد تهيئة App Check.
+- طلب العضوية والمرفقات موقوف حاليًا؛ Firebase Storage طلب بطاقة دفع، ولا تُرفع مستندات هوية إلى حاوية الصور العامة. لا تفعّله قبل إعداد مخزن خاص بسياسة وصول مناسبة.
 - تسجيل دخول الأدمن المقيد بالبريد المحدد، ومراجعة الطلبات ومستنداتها واعتمادها أو رفضها.
 - عند الاعتماد يُرسل رابط تسجيل دخول بالبريد للعضو؛ يجب تفعيل Email link في Firebase Authentication.
-- تعديل النصوص الرئيسية وإدارة الأخبار من لوحة الإدارة.
+- تعديل النصوص الرئيسية وصورة الواجهة والشعار وإدارة الأخبار من لوحة الإدارة.
 - رفع وتغيير صور الأخبار والإعلانات، وإضافة وتعديل وإخفاء صور وبيانات أعضاء مجلس الإدارة.
-- الأخبار المنشورة متاحة للقراءة العامة؛ المستندات الخاصة متاحة للأدمن فقط.
+- الصور المنشورة للعامة. معلومات الدخول ومستندات العضوية الخاصة ليست في حاوية الصور.
 
 ## النشر
 تُنشر ملفات الواجهة الثابتة إلى GitHub Pages. ملفات `firebase.json` و`.firebaserc` وقواعد Firebase تتيح نشر قواعد الأمان من Firebase CLI. لا يُعد نشر الواجهة وحده كافيًا: يجب إعداد مزودي تسجيل الدخول وApp Check وقاعدة البيانات والتخزين أولًا.
