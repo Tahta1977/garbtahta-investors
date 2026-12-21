@@ -1,0 +1,86 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'yaser.abdelkhalek1977@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    match /siteContent/{documentId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /news/{newsId} {
+      allow get, list: if isAdmin() || resource.data.published == true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /membershipApplications/{applicationId} {
+      allow create: if request.resource.data.keys().hasAll([
+          'name', 'organization', 'phone', 'email', 'activity', 'message',
+          'membershipType', 'attachments', 'status', 'consent', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'name', 'organization', 'phone', 'email', 'activity', 'message',
+          'membershipType', 'attachments', 'status', 'consent', 'createdAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 1
+        && request.resource.data.name.size() <= 120
+        && request.resource.data.organization is string
+        && request.resource.data.organization.size() <= 160
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() <= 40
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.activity is string
+        && request.resource.data.activity.size() <= 80
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 1000
+        && request.resource.data.membershipType is string
+        && request.resource.data.attachments is map
+        && request.resource.data.attachments.keys().hasAll([
+          'nationalId', 'businessRecord', 'activityProof',
+          'signedApplication', 'personalPhoto'
+        ])
+        && request.resource.data.attachments.keys().hasOnly([
+          'nationalId', 'businessRecord', 'activityProof',
+          'signedApplication', 'personalPhoto', 'activityPhoto'
+        ])
+        && request.resource.data.attachments.nationalId
+          == 'membershipApplications/' + applicationId + '/nationalId'
+        && request.resource.data.attachments.businessRecord
+          == 'membershipApplications/' + applicationId + '/businessRecord'
+        && request.resource.data.attachments.activityProof
+          == 'membershipApplications/' + applicationId + '/activityProof'
+        && request.resource.data.attachments.signedApplication
+          == 'membershipApplications/' + applicationId + '/signedApplication'
+        && request.resource.data.attachments.personalPhoto
+          == 'membershipApplications/' + applicationId + '/personalPhoto'
+        && (!('activityPhoto' in request.resource.data.attachments)
+          || request.resource.data.attachments.activityPhoto
+            == 'membershipApplications/' + applicationId + '/activityPhoto')
+        && request.resource.data.status == 'pending'
+        && request.resource.data.consent == true
+        && request.resource.data.createdAt == request.time;
+
+      allow get, list: if isAdmin()
+        || (request.auth != null
+          && resource.data.email == request.auth.token.email
+          && resource.data.status == 'approved');
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'reviewedAt', 'reviewedBy'
+        ])
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.reviewedBy == request.auth.token.email;
+      allow delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
