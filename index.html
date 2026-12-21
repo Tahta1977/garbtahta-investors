@@ -11,6 +11,7 @@
     body { font-family: Arial; text-align: center; padding: 30px; background: #f5f5f5; }
     input, button { margin: 10px; padding: 12px; width: 300px; border-radius: 5px; border: 1px solid #ccc; }
     button { background: #28a745; color: white; cursor: pointer; font-size: 16px; }
+    .membership-cta { display: inline-block; margin: 12px; padding: 12px 24px; border-radius: 6px; background: #176b4d; color: white; text-decoration: none; font-weight: bold; }
     .admin-image-panel { max-width: 560px; margin: 36px auto; padding: 20px; border: 1px solid #d6c9a5; border-radius: 12px; background: #fff; }
     .admin-image-panel form[hidden], #adminImageTools[hidden] { display: none; }
     .admin-image-panel label { display: block; }
@@ -23,6 +24,7 @@
 </head>
 <body>
   <h1>نموذج تسجيل عضو</h1>
+  <a class="membership-cta" href="#memberForm">طلب العضوية</a>
   <form id="memberForm">
     <input type="text" id="name" placeholder="الاسم" required><br>
     <input type="text" id="phone" placeholder="رقم الهاتف" required><br>
