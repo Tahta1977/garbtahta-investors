@@ -17,6 +17,49 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    match /boardMembers/{memberId} {
+      allow get, list: if isAdmin() || resource.data.active == true;
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasAll([
+          'name', 'role', 'bio', 'sortOrder', 'active',
+          'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'name', 'role', 'bio', 'sortOrder', 'active',
+          'photoPath', 'photoUrl', 'createdAt', 'createdBy',
+          'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.role is string
+        && request.resource.data.role.size() > 0
+        && request.resource.data.role.size() <= 100
+        && request.resource.data.bio is string
+        && request.resource.data.bio.size() <= 400
+        && request.resource.data.sortOrder is int
+        && request.resource.data.active == true
+        && request.resource.data.createdBy == request.auth.token.email
+        && request.resource.data.updatedBy == request.auth.token.email;
+      allow update: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'name', 'role', 'bio', 'sortOrder', 'active',
+          'photoPath', 'photoUrl', 'createdAt', 'createdBy',
+          'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.role is string
+        && request.resource.data.role.size() > 0
+        && request.resource.data.role.size() <= 100
+        && request.resource.data.bio is string
+        && request.resource.data.bio.size() <= 400
+        && request.resource.data.sortOrder is int
+        && request.resource.data.updatedBy == request.auth.token.email;
+      allow delete: if isAdmin();
+    }
+
     match /membershipApplications/{applicationId} {
       allow create: if request.resource.data.keys().hasAll([
           'name', 'organization', 'phone', 'email', 'activity', 'message',

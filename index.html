@@ -18,7 +18,7 @@
     <button class="menu" id="menuBtn" aria-label="فتح القائمة" aria-expanded="false">☰</button>
     <nav id="navLinks">
       <a href="#about">عن الجمعية</a><a href="#goals">الأهداف</a><a href="#area">منطقة العمل</a>
-      <a href="#initiatives">المبادرات</a><a href="#news">الأخبار</a><button type="button" class="nav-cta membership-open">طلب العضوية</button><a href="#memberDashboard" class="nav-cta">بوابة الأعضاء</a>
+      <a href="#initiatives">المبادرات</a><a href="#news">الأخبار والإعلانات</a><a href="#board">مجلس الإدارة</a><button type="button" class="nav-cta membership-open">طلب العضوية</button><a href="#memberDashboard" class="nav-cta">بوابة الأعضاء</a>
     </nav>
   </div>
 </header>
@@ -86,6 +86,15 @@
    <p class="muted">الموقع الجغرافي: غرب طهطا – محافظة سوهاج – مصر.</p>
   </div>
   <div class="area-symbol"><span>غرب</span><strong>طهطا</strong><small>سوهاج • مصر</small></div>
+ </div>
+</section>
+
+<section class="section tinted" id="board">
+ <div class="container">
+  <div class="section-head"><span class="eyebrow">قيادة الجمعية</span><h2>مجلس الإدارة</h2></div>
+  <div class="board-grid" id="boardGrid" aria-live="polite">
+   <p class="board-empty">سيتم الإعلان عن أعضاء مجلس الإدارة قريبًا.</p>
+  </div>
  </div>
 </section>
 
@@ -233,8 +242,13 @@
    </div>
    <div class="admin-panel content-admin-panel">
     <div class="admin-panel-head"><div><h3>إدارة الأخبار</h3><p>أضف خبرًا ليظهر في قسم الأخبار وشريط الأخبار.</p></div></div>
-    <form id="newsForm" class="news-admin-form"><input type="hidden" name="newsId"><label>عنوان الخبر<input name="title" required maxlength="120"></label><label>ملخص الخبر<textarea name="summary" rows="2" required maxlength="500"></textarea></label><label>التصنيف<input name="category" required maxlength="40"></label><label>صورة الخبر<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label><button class="btn primary" type="submit">نشر الخبر</button><button class="text-button" type="reset">إلغاء التعديل</button><p class="form-status" id="newsStatus" role="status" aria-live="polite"></p></form>
+    <form id="newsForm" class="news-admin-form"><input type="hidden" name="newsId"><label>عنوان الخبر أو الإعلان<input name="title" required maxlength="120"></label><label>ملخص الخبر<textarea name="summary" rows="2" required maxlength="500"></textarea></label><label>التصنيف<input name="category" required maxlength="40"></label><label>صورة الخبر أو الإعلان<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label><button class="btn primary" type="submit">نشر الخبر</button><button class="text-button" type="reset">إلغاء التعديل</button><p class="form-status" id="newsStatus" role="status" aria-live="polite"></p></form>
     <div id="adminNewsList" class="admin-news-list"></div>
+   </div>
+   <div class="admin-panel content-admin-panel">
+    <div class="admin-panel-head"><div><h3>إدارة مجلس الإدارة</h3><p>أضف أسماء أعضاء المجلس وصفاتهم وصورهم، أو حدّث بياناتهم.</p></div></div>
+    <form id="boardForm" class="news-admin-form"><input type="hidden" name="memberId"><label>اسم العضو<input name="name" required maxlength="100"></label><label>الصفة أو المنصب<input name="role" required maxlength="100"></label><label>نبذة مختصرة<textarea name="bio" rows="2" maxlength="400"></textarea></label><label>الصورة الشخصية<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label><label>ترتيب العرض<input name="sortOrder" type="number" min="0" max="999" value="10" required></label><button class="btn primary" type="submit">حفظ بيانات العضو</button><button class="text-button" type="reset">إلغاء التعديل</button><p class="form-status" id="boardStatus" role="status" aria-live="polite"></p></form>
+    <div id="adminBoardList" class="admin-news-list"></div>
    </div>
    </div>
   </div>

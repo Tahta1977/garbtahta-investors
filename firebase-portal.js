@@ -57,6 +57,7 @@ const adminStatus = document.getElementById("adminStatus");
 const adminDashboard = document.getElementById("adminDashboard");
 const contentStatus = document.getElementById("contentStatus");
 const newsStatus = document.getElementById("newsStatus");
+const boardStatus = document.getElementById("boardStatus");
 
 let appCheckReady = false;
 try {
@@ -70,6 +71,7 @@ try {
 }
 let unsubscribeAdminApplications;
 let unsubscribeAdminNews;
+let unsubscribeAdminBoard;
 
 function getCurrentPageContent() {
   return Object.fromEntries(contentTargets.map(([key, , selector]) => {
@@ -133,6 +135,8 @@ const contentTargets = [
   ["areaLocation", "الموقع الجغرافي", "#area .area-panel .muted"],
   ["newsEyebrow", "عبارة الأخبار", "#news .eyebrow"],
   ["newsTitle", "عنوان الأخبار", "#news h2"],
+  ["boardEyebrow", "عبارة مجلس الإدارة", "#board .eyebrow"],
+  ["boardTitle", "عنوان مجلس الإدارة", "#board h2"],
   ["initiativeEyebrow", "عبارة المبادرات", "#initiatives .eyebrow"],
   ["initiativeTitle", "عنوان المبادرات", "#initiatives h2"],
   ["initiativeOneTitle", "المبادرة الأولى", "#initiatives .initiative:nth-child(2) h3"],
@@ -372,6 +376,85 @@ function renderApplications(snapshot) {
   }
 }
 
+function renderBoard(snapshot, adminView = false) {
+  const grid = document.getElementById("boardGrid");
+  const members = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+  const activeMembers = members.filter((member) => member.active === true);
+  grid.replaceChildren();
+  if (!activeMembers.length) {
+    grid.append(safeText("p", "سيتم الإعلان عن أعضاء مجلس الإدارة قريبًا.", "board-empty"));
+  }
+  for (const member of activeMembers) {
+    const card = document.createElement("article");
+    card.className = "board-card";
+    if (member.photoUrl) {
+      const image = document.createElement("img");
+      image.src = member.photoUrl;
+      image.alt = `صورة ${member.name}`;
+      image.loading = "lazy";
+      card.append(image);
+    } else {
+      card.append(safeText("div", member.name?.trim().charAt(0) || "غ", "board-avatar"));
+    }
+    const details = document.createElement("div");
+    details.append(
+      safeText("h3", member.name),
+      safeText("strong", member.role, "board-role"),
+      safeText("p", member.bio)
+    );
+    card.append(details);
+    grid.append(card);
+  }
+  if (!adminView) return;
+
+  const adminList = document.getElementById("adminBoardList");
+  adminList.replaceChildren();
+  for (const member of members) {
+    const row = document.createElement("div");
+    row.className = "admin-news-row";
+    row.append(safeText("strong", member.name), safeText("span", member.role));
+    if (member.photoUrl) {
+      const image = document.createElement("img");
+      image.src = member.photoUrl;
+      image.alt = "";
+      image.className = "admin-board-thumb";
+      row.append(image);
+    }
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "text-button";
+    edit.textContent = "تعديل";
+    edit.addEventListener("click", () => {
+      const form = document.getElementById("boardForm");
+      form.elements.memberId.value = member.id;
+      form.elements.name.value = member.name;
+      form.elements.role.value = member.role;
+      form.elements.bio.value = member.bio || "";
+      form.elements.sortOrder.value = String(member.sortOrder ?? 10);
+      form.scrollIntoView({ behavior: "smooth", block: "center" });
+      form.elements.name.focus();
+    });
+    row.append(edit);
+    const visibility = document.createElement("button");
+    visibility.type = "button";
+    visibility.className = "text-button";
+    visibility.textContent = member.active ? "إخفاء" : "إظهار";
+    visibility.addEventListener("click", async () => {
+      try {
+        await updateDoc(doc(db, "boardMembers", member.id), {
+          active: !member.active,
+          updatedAt: serverTimestamp(),
+          updatedBy: auth.currentUser.email
+        });
+      } catch (error) {
+        showStatus(boardStatus, `تعذر تحديث ظهور العضو: ${error.message}`, true);
+      }
+    });
+    row.append(visibility);
+    adminList.append(row);
+  }
+}
+
 async function reviewApplication(application, status) {
   try {
     await updateDoc(doc(db, "membershipApplications", application.id), {
@@ -435,6 +518,48 @@ document.getElementById("newsForm")?.addEventListener("submit", async (event) =>
     showStatus(newsStatus, newsId ? "تم تحديث الخبر." : "تم نشر الخبر.");
   } catch (error) {
     showStatus(newsStatus, `تعذر نشر الخبر: ${error.message}`, true);
+  }
+});
+
+document.getElementById("boardForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearStatus(boardStatus);
+  const form = event.currentTarget;
+  const formData = new FormData(form);
+  const memberId = String(formData.get("memberId") || "");
+  const photo = formData.get("photo");
+  try {
+    const memberRef = memberId
+      ? doc(db, "boardMembers", memberId)
+      : doc(collection(db, "boardMembers"));
+    const memberData = {
+      name: String(formData.get("name")).trim(),
+      role: String(formData.get("role")).trim(),
+      bio: String(formData.get("bio")).trim(),
+      sortOrder: Number(formData.get("sortOrder")),
+      active: true,
+      updatedAt: serverTimestamp(),
+      updatedBy: auth.currentUser.email
+    };
+    if (photo instanceof File && photo.size) {
+      if (photo.size > MAX_FILE_SIZE ||
+          !["image/jpeg", "image/png", "image/webp"].includes(photo.type)) {
+        throw new Error("الصورة يجب أن تكون JPG أو PNG أو WebP وألا يتجاوز حجمها 8 ميجابايت.");
+      }
+      const photoPath = `boardMembers/${memberRef.id}/portrait`;
+      await uploadBytes(ref(storage, photoPath), photo, { contentType: photo.type });
+      memberData.photoPath = photoPath;
+      memberData.photoUrl = await getDownloadURL(ref(storage, photoPath));
+    }
+    if (!memberId) {
+      memberData.createdAt = serverTimestamp();
+      memberData.createdBy = auth.currentUser.email;
+    }
+    await setDoc(memberRef, memberData, { merge: Boolean(memberId) });
+    form.reset();
+    showStatus(boardStatus, memberId ? "تم تحديث بيانات عضو المجلس." : "تمت إضافة عضو المجلس.");
+  } catch (error) {
+    showStatus(boardStatus, `تعذر حفظ بيانات عضو المجلس: ${error.message}`, true);
   }
 });
 
@@ -563,8 +688,10 @@ onAuthStateChanged(auth, async (user) => {
   if (!user || !isAdmin(user)) {
     unsubscribeAdminApplications?.();
     unsubscribeAdminNews?.();
+    unsubscribeAdminBoard?.();
     unsubscribeAdminApplications = undefined;
     unsubscribeAdminNews = undefined;
+    unsubscribeAdminBoard = undefined;
     if (memberDashboard) memberDashboard.hidden = Boolean(user && isAdmin(user));
     if (user && !isAdmin(user) && memberDashboard) {
       try {
@@ -620,6 +747,13 @@ onAuthStateChanged(auth, async (user) => {
         (error) => showStatus(newsStatus, `تعذر تحميل الأخبار: ${error.message}`, true)
       );
     }
+    if (!unsubscribeAdminBoard) {
+      unsubscribeAdminBoard = onSnapshot(
+        query(collection(db, "boardMembers"), orderBy("sortOrder", "asc")),
+        (snapshot) => renderBoard(snapshot, true),
+        (error) => showStatus(boardStatus, `تعذر تحميل بيانات مجلس الإدارة: ${error.message}`, true)
+      );
+    }
   } catch (error) {
     showStatus(adminStatus, `تعذر تحميل لوحة الإدارة: ${error.message}`, true);
   }
@@ -638,5 +772,15 @@ onSnapshot(query(
 ), renderNews, (error) => {
   if (error.code !== "permission-denied") {
     console.error("Could not load published news", error);
+  }
+});
+
+onSnapshot(query(
+  collection(db, "boardMembers"),
+  where("active", "==", true),
+  orderBy("sortOrder", "asc")
+), renderBoard, (error) => {
+  if (error.code !== "permission-denied") {
+    console.error("Could not load board members", error);
   }
 });
