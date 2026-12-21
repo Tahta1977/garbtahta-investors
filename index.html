@@ -5,11 +5,20 @@
   <title>جمعية مستثمرى غرب طهطا</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
   <style>
     body { font-family: Arial; text-align: center; padding: 30px; background: #f5f5f5; }
     input, button { margin: 10px; padding: 12px; width: 300px; border-radius: 5px; border: 1px solid #ccc; }
     button { background: #28a745; color: white; cursor: pointer; font-size: 16px; }
+    .admin-image-panel { max-width: 560px; margin: 36px auto; padding: 20px; border: 1px solid #d6c9a5; border-radius: 12px; background: #fff; }
+    .admin-image-panel form[hidden], #adminImageTools[hidden] { display: none; }
+    .admin-image-panel label { display: block; }
+    .admin-image-panel input[type="file"] { max-width: calc(100% - 46px); }
+    .admin-image-panel #preview { display: none; width: 200px; max-height: 200px; margin: 16px auto; object-fit: contain; }
+    .image-status { min-height: 1.4em; color: #66572f; }
+    .image-url { display: block; overflow-wrap: anywhere; }
+    .admin-image-panel button:disabled { opacity: .6; cursor: wait; }
   </style>
 </head>
 <body>
@@ -22,16 +31,39 @@
     <button type="submit">تسجيل</button>
   </form>
 
+  <section class="admin-image-panel" aria-labelledby="adminImageHeading">
+    <h2 id="adminImageHeading">إدارة صور الموقع</h2>
+    <form id="adminLoginForm">
+      <label>البريد الإلكتروني<input type="email" id="adminEmail" autocomplete="username" required></label>
+      <label>كلمة المرور<input type="password" id="adminPassword" autocomplete="current-password" required></label>
+      <button type="submit">دخول الأدمن</button>
+      <p id="adminLoginStatus" class="image-status" role="status" aria-live="polite"></p>
+    </form>
+    <div id="adminImageTools" hidden>
+      <p>ارفع صورة عامة للموقع. لا ترفع مستندات أو بيانات شخصية هنا.</p>
+      <button type="button" id="adminSignOutBtn">تسجيل الخروج</button>
+      <form id="adminImageUploadForm">
+        <label for="imageUpload">اختر صورة JPG أو PNG أو WebP (حتى 8 ميغابايت)</label>
+        <input type="file" id="imageUpload" accept="image/jpeg,image/png,image/webp" required>
+        <button type="submit" id="uploadBtn">رفع الصورة</button>
+      </form>
+      <img id="preview" alt="معاينة الصورة المرفوعة">
+      <a id="imageUrl" class="image-url" hidden target="_blank" rel="noopener noreferrer"></a>
+      <button type="button" id="copyImageUrlBtn" hidden>نسخ رابط الصورة</button>
+      <p id="imageUploadStatus" class="image-status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
 <script>
 // بيانات Firebase
 const firebaseConfig = {
-  apiKey: "AIzaSyCti8gRmD0YpsRzyH_0_230B8mnn1uK50Y",
+  apiKey: "AIzaSyCit0gRmd0YpsRzyH-0_2308B6mn1uK56Y",
   authDomain: "garbtahta.firebaseapp.com",
   projectId: "garbtahta",
   storageBucket: "garbtahta.firebasestorage.app",
   messagingSenderId: "1015862465398",
-  appId: "1:1015862465398:web:ddb22d0915f0ecd704b057",
-  measurementId: "G-QDLBENRKN"
+  appId: "1:1015862465398:web:d6b22d0915f0ecd7046057",
+  measurementId: "G-QDLLBENRKN"
 };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
@@ -40,6 +72,136 @@ const db = firebase.firestore();
 const SUPABASE_URL = 'https://pxevmfkippxbdmvazymn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_AVT-YOHTihfJD6l3Ojb5Tw_zVGjBSq3';
 const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const ADMIN_EMAIL = 'yaser.abdelkhalek1977@gmail.com';
+const IMAGE_BUCKET = 'portal-images';
+const MAX_IMAGE_SIZE = 8 * 1024 * 1024;
+const adminLoginForm = document.getElementById('adminLoginForm');
+const adminLoginStatus = document.getElementById('adminLoginStatus');
+const adminImageTools = document.getElementById('adminImageTools');
+const imageUploadStatus = document.getElementById('imageUploadStatus');
+let adminSupabase = null;
+
+function isVerifiedAdmin(user) {
+  return Boolean(
+    user &&
+    user.email?.toLowerCase() === ADMIN_EMAIL &&
+    user.emailVerified
+  );
+}
+
+function setImageStatus(message, isError = false) {
+  imageUploadStatus.textContent = message;
+  imageUploadStatus.style.color = isError ? '#a32626' : '#356338';
+}
+
+firebase.auth().onAuthStateChanged(async (user) => {
+  adminLoginStatus.textContent = '';
+  if (isVerifiedAdmin(user)) {
+    adminLoginForm.hidden = true;
+    adminImageTools.hidden = false;
+    adminSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      accessToken: async () => {
+        const currentUser = firebase.auth().currentUser;
+        if (!isVerifiedAdmin(currentUser)) {
+          throw new Error('انتهت جلسة الأدمن. سجّل الدخول مجددًا.');
+        }
+        return currentUser.getIdToken();
+      }
+    });
+    return;
+  }
+
+  adminLoginForm.hidden = false;
+  adminImageTools.hidden = true;
+  adminSupabase = null;
+  if (user) {
+    await firebase.auth().signOut();
+    adminLoginStatus.textContent = 'هذا الحساب غير مخوّل. استخدم حساب الأدمن الموثّق.';
+  }
+});
+
+adminLoginForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  adminLoginStatus.textContent = 'جارٍ التحقق من الحساب...';
+  try {
+    const email = document.getElementById('adminEmail').value.trim();
+    const password = document.getElementById('adminPassword').value;
+    const credential = await firebase.auth().signInWithEmailAndPassword(email, password);
+    if (!isVerifiedAdmin(credential.user)) {
+      await firebase.auth().signOut();
+      throw new Error('يجب استخدام بريد الأدمن الموثّق.');
+    }
+    adminLoginStatus.textContent = '';
+    adminLoginForm.reset();
+  } catch (error) {
+    adminLoginStatus.textContent = `تعذر تسجيل الدخول: ${error.message}`;
+  }
+});
+
+document.getElementById('adminSignOutBtn').addEventListener('click', async () => {
+  try {
+    await firebase.auth().signOut();
+    setImageStatus('تم تسجيل الخروج.');
+  } catch (error) {
+    setImageStatus(`تعذر تسجيل الخروج: ${error.message}`, true);
+  }
+});
+
+document.getElementById('adminImageUploadForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const file = document.getElementById('imageUpload').files[0];
+  const uploadButton = document.getElementById('uploadBtn');
+  const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+  if (!isVerifiedAdmin(firebase.auth().currentUser) || !adminSupabase) {
+    setImageStatus('سجّل الدخول بحساب الأدمن الموثّق أولًا.', true);
+    return;
+  }
+  if (!file || !extensions[file.type]) {
+    setImageStatus('اختر صورة بصيغة JPG أو PNG أو WebP.', true);
+    return;
+  }
+  if (file.size === 0 || file.size > MAX_IMAGE_SIZE) {
+    setImageStatus('يجب ألا يتجاوز حجم الصورة 8 ميغابايت.', true);
+    return;
+  }
+
+  uploadButton.disabled = true;
+  setImageStatus('جارٍ رفع الصورة...');
+  try {
+    const filePath = `site/admin/${crypto.randomUUID()}.${extensions[file.type]}`;
+    const { error } = await adminSupabase.storage.from(IMAGE_BUCKET).upload(filePath, file, {
+      cacheControl: '3600',
+      contentType: file.type
+    });
+    if (error) throw error;
+
+    const { data } = adminSupabase.storage.from(IMAGE_BUCKET).getPublicUrl(filePath);
+    const preview = document.getElementById('preview');
+    const imageUrl = document.getElementById('imageUrl');
+    const copyButton = document.getElementById('copyImageUrlBtn');
+    preview.src = data.publicUrl;
+    preview.style.display = 'block';
+    imageUrl.href = data.publicUrl;
+    imageUrl.textContent = data.publicUrl;
+    imageUrl.hidden = false;
+    copyButton.hidden = false;
+    setImageStatus('تم رفع الصورة بنجاح.');
+    event.currentTarget.reset();
+  } catch (error) {
+    setImageStatus(`تعذر رفع الصورة: ${error.message}`, true);
+  } finally {
+    uploadButton.disabled = false;
+  }
+});
+
+document.getElementById('copyImageUrlBtn').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById('imageUrl').href);
+    setImageStatus('تم نسخ رابط الصورة.');
+  } catch (error) {
+    setImageStatus(`تعذر نسخ الرابط: ${error.message}`, true);
+  }
+});
 
 // كود الرفع
 document.getElementById('memberForm').addEventListener('submit', async (e) => {
